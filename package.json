@@ -1,0 +1,14 @@
+{
+  "name": "video-translate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video Translate - เครื่องเล่นวิดีโอ + ซับ + แปลเสียงเป็นซับไทย",
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "^6.0.0",
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/core": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

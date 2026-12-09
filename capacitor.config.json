@@ -1,0 +1,7 @@
+{
+  "appId": "com.example.videotranslate",
+  "appName": "Video Translate",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": true }
+}
