@@ -1,1 +1,412 @@
 
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Video Translate</title>
+<style>
+:root{color-scheme:dark;--bg:#090d1b;--panel:#141b2e;--line:#29334d;--text:#f4f6ff;--muted:#9ba8c7;--accent:#6c8cff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,"Noto Sans Thai",sans-serif}
+.app{max-width:900px;margin:auto;padding:16px;display:grid;gap:14px}.head{display:flex;align-items:center;gap:12px}.logo{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#6c8cff,#9c5cff);display:grid;place-items:center;font-size:23px}
+h1{font-size:21px;margin:0}small,.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:12px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tab,button{border:1px solid var(--line);background:#202a43;color:var(--text);border-radius:12px;padding:11px 14px;font:inherit;cursor:pointer}.tab.active,button.primary{background:var(--accent);border-color:var(--accent);color:white}
+input,select{width:100%;background:#0c1325;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit}
+input[type=range]{padding:0}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}.row>span{flex:0 0 auto}.row>label{flex:0 0 auto}
+.video-wrap{background:#000;border-radius:14px;overflow:hidden;position:relative}
+video{display:block;width:100%;max-height:55vh;background:#000}
+#sub{position:absolute;left:4%;right:4%;bottom:56px;text-align:center;pointer-events:none;text-shadow:0 2px 4px #000,2px 0 #000,-2px 0 #000;font-weight:700;font-size:24px;white-space:pre-line;line-height:1.3}
+.video-wrap:fullscreen{display:flex;align-items:center;border-radius:0}
+.video-wrap:fullscreen video{max-height:100vh;height:100%}
+.video-wrap:-webkit-full-screen{display:flex;align-items:center;border-radius:0}
+.video-wrap:-webkit-full-screen video{max-height:100vh;height:100%}
+.video-wrap:fullscreen #sub{bottom:72px}
+.list{display:grid;gap:7px;max-height:260px;overflow:auto}.item{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0d1427}.item.now{border-color:var(--accent)}.item button{padding:7px 10px}.item .name{flex:1;overflow-wrap:anywhere}
+.hidden{display:none!important}.note{font-size:13px;color:var(--muted);line-height:1.5}.status{font-size:13px;color:#b7c5ff;min-height:20px}
+#liveText{white-space:pre-line}
+@media(max-width:520px){.app{padding:10px}.row.stack{flex-direction:column;align-items:stretch}#sub{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="head"><div class="logo">▶</div><div><h1>Video Translate</h1><small>เครื่องเล่นวิดีโอ • เพลย์ลิสต์ M3U • ซับภาษา</small></div></header>
+<section class="panel">
+<div class="tabs">
+<button class="tab active" data-tab="file">วิดีโอในเครื่อง</button>
+<button class="tab" data-tab="url">วางลิงก์</button>
+<button class="tab" data-tab="m3u">M3U / M3U8</button>
+</div>
+<div id="file" class="tabbody">
+<div class="row stack"><input id="videoFiles" type="file" accept="video/*,.m3u,.m3u8,.mkv" multiple><button id="openFiles" class="primary">เปิดไฟล์</button></div>
+<p class="note">เลือกวิดีโอหลายไฟล์ได้ หรือเลือกไฟล์ .m3u พร้อมไฟล์วิดีโอที่ชื่อตรงกับในเพลย์ลิสต์ก็ได้</p>
+</div>
+<div id="url" class="tabbody hidden">
+<input id="videoUrl" type="url" placeholder="วาง URL วิดีโอ เช่น https://.../video.mp4 หรือ .m3u8">
+<button id="openUrl" class="primary">เล่นลิงก์</button>
+<p class="note">รองรับลิงก์ไฟล์วิดีโอโดยตรงและ HLS/M3U8 ที่เว็บอนุญาตให้เล่นในเบราว์เซอร์ ลิงก์หน้าเว็บทั่วไป (YouTube ฯลฯ) เปิดไม่ได้ ต้องเป็นลิงก์ไฟล์วิดีโอจริง</p>
+</div>
+<div id="m3u" class="tabbody hidden">
+<input id="playlistUrl" type="url" placeholder="วาง URL เพลย์ลิสต์ .m3u / .m3u8">
+<button id="loadPlaylistUrl" class="primary">โหลดเพลย์ลิสต์จากลิงก์</button>
+<div class="row stack"><input id="playlistFile" type="file" accept=".m3u,.m3u8,text/plain,audio/x-mpegurl,application/vnd.apple.mpegurl"><button id="loadPlaylistFile">เปิดไฟล์ M3U</button></div>
+</div>
+<div id="status" class="status">พร้อมใช้งาน</div>
+</section>
+<section class="panel">
+<div class="video-wrap" id="wrap"><video id="player" controls controlsList="nofullscreen" playsinline preload="metadata"></video><div id="sub"></div></div>
+<div class="row stack">
+<button id="fsBtn">เต็มจอ (แสดงซับ)</button>
+<button id="subtitleFile">โหลดไฟล์ซับ SRT/VTT</button><input id="subFile" class="hidden" type="file" accept=".srt,.vtt,text/vtt">
+</div>
+<select id="subtitleMode"><option value="off">ซับ: ปิด</option><option value="source">แสดงซับจากไฟล์</option><option value="thai">ซับแปลไทยจากเสียง</option></select>
+<div class="panel" style="background:#0d1427;padding:12px">
+<strong>แปลเสียงพูดเป็นซับไทย (ทดลอง)</strong>
+<label class="note" for="speechLang">ภาษาที่พูดในวิดีโอ</label>
+<select id="speechLang"><option value="en-US">อังกฤษ</option><option value="ja-JP">ญี่ปุ่น</option><option value="ko-KR">เกาหลี</option><option value="zh-CN">จีนกลาง</option><option value="fr-FR">ฝรั่งเศส</option><option value="de-DE">เยอรมัน</option><option value="es-ES">สเปน</option><option value="th-TH">ไทย (ถอดเสียงอย่างเดียว)</option></select>
+<div class="row"><button id="startTranslate" class="primary">เริ่มฟังและแปล</button><button id="stopTranslate">หยุดแปล</button></div>
+<div id="liveText" class="note">ยังไม่ได้เริ่มฟังเสียง</div>
+</div>
+<div class="row"><label class="muted" for="subSize">ขนาดซับ</label><input id="subSize" type="range" min="16" max="42" value="24"><span id="sizeLabel">24px</span></div>
+<p class="note">การแปลเสียงรุ่นทดลองใช้ระบบรู้จำเสียงของเบราว์เซอร์และบริการแปลสาธารณะ ต้องอนุญาตไมโครโฟนและเปิดเสียงวิดีโอออกลำโพงให้ไมค์รับฟังได้ ไม่ใช่การดึงเสียงภายในเครื่องโดยตรง จึงอาจมีเสียงรบกวนและดีเลย์ บนเว็บใช้ได้เฉพาะ Chrome ส่วนในแอป APK จะใช้ระบบรู้จำเสียงของ Android แทน ทั้งสองแบบต้องต่ออินเทอร์เน็ต</p>
+</section>
+<section class="panel">
+<h2 style="font-size:17px;margin:0">รายการเล่น</h2><div id="playlist" class="list"><div class="muted">ยังไม่มีรายการ</div></div>
+</section>
+</div>
+<script>
+const $=id=>document.getElementById(id), player=$('player'), statusEl=$('status'), subEl=$('sub');
+let entries=[], cues=[], current=0, objectUrls=[], recognizer=null, translating=false, lastTranslation='';
+let hls=null, hlsLoader=null, playToken=0, subClearTimer=null;
+const HLS_SRC='https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.8/hls.min.js';
+const say=t=>{statusEl.textContent=t};
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+async function httpGet(url){ // ในแอปใช้ HTTP ของ Android (ไม่ติด CORS) บนเว็บใช้ fetch
+ const H=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;
+ if(H){
+  const r=await H.get({url,responseType:'text',connectTimeout:8000,readTimeout:8000});
+  if(r.status<200||r.status>=300)throw new Error('http '+r.status);
+  return typeof r.data==='string'?r.data:JSON.stringify(r.data);
+ }
+ const r=await fetch(url);if(!r.ok)throw new Error('http '+r.status);return r.text();
+}
+
+/* ---------- แท็บ ---------- */
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
+ document.querySelectorAll('.tabbody').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));
+});
+
+/* ---------- ตัวช่วย ---------- */
+function cleanUrl(u,base){try{return new URL(u,base||location.href).href}catch(e){return u}}
+const isHlsUrl=u=>/\.m3u8(\?|#|$)/i.test(u);
+const isPlaylistUrl=u=>/\.m3u8?(\?|#|$)/i.test(u);
+function revokeUrls(){objectUrls.forEach(u=>URL.revokeObjectURL(u));objectUrls=[]}
+async function readText(f){ // รองรับไฟล์ซับ/เพลย์ลิสต์ที่เป็น UTF-8 และ Windows-874 (ไทยเก่า)
+ const buf=await f.arrayBuffer();
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){}
+ try{return new TextDecoder('windows-874').decode(buf)}catch(e){}
+ return new TextDecoder().decode(buf);
+}
+function loadHls(){
+ if(window.Hls)return Promise.resolve();
+ if(!hlsLoader)hlsLoader=new Promise((res,rej)=>{const s=document.createElement('script');s.src=HLS_SRC;s.onload=res;s.onerror=()=>{hlsLoader=null;rej(new Error('hls load'))};document.head.append(s)});
+ return hlsLoader;
+}
+function destroyHls(){if(hls){try{hls.destroy()}catch(e){}hls=null}}
+
+/* ---------- รายการเล่น / เล่นวิดีโอ ---------- */
+function addEntries(items,note){entries=items.filter(x=>x.url);current=0;renderList();say(`พบรายการ ${entries.length} รายการ`+(note||''))}
+function renderList(){
+ const box=$('playlist');box.innerHTML='';
+ if(!entries.length){box.innerHTML='<div class="muted">ยังไม่มีรายการ</div>';return}
+ entries.forEach((e,i)=>{
+  const div=document.createElement('div');div.className='item'+(i===current?' now':'');
+  const name=document.createElement('div');name.className='name';name.textContent=e.name||`รายการ ${i+1}`;
+  const btn=document.createElement('button');btn.textContent='เล่น';btn.onclick=()=>play(i);
+  div.append(name,btn);box.append(div);
+ });
+}
+async function play(i){
+ const e=entries[i];if(!e)return;
+ const tok=++playToken;
+ current=i;renderList();destroyHls();
+ say('กำลังโหลด: '+(e.name||e.url));
+ if(e.hls||isHlsUrl(e.url)){
+  if(player.canPlayType('application/vnd.apple.mpegurl')){ // Safari/iOS เล่น HLS ได้เอง
+   player.src=e.url;
+  }else{
+   try{await loadHls()}catch(err){if(tok===playToken)say('โหลดตัวเล่น HLS ไม่ได้ (ต้องต่ออินเทอร์เน็ต)');return}
+   if(tok!==playToken)return;
+   if(!window.Hls||!Hls.isSupported()){say('เบราว์เซอร์นี้เล่น HLS ไม่ได้');return}
+   hls=new Hls();
+   hls.on(Hls.Events.ERROR,(ev,d)=>{if(d&&d.fatal)say('เล่น HLS ไม่ได้ ('+(d.details||d.type)+') — ลิงก์อาจหมดอายุหรือเว็บไม่อนุญาต (CORS)')});
+   hls.loadSource(e.url);hls.attachMedia(player);
+  }
+ }else{
+  player.src=e.url;player.load();
+ }
+ player.play().then(()=>{if(tok===playToken)say('กำลังเล่น: '+(e.name||e.url))}).catch(()=>{});
+}
+player.addEventListener('error',()=>{
+ if(!player.getAttribute('src')&&!hls)return;
+ const c=player.error&&player.error.code;
+ const m={1:'ถูกยกเลิก',2:'เครือข่ายมีปัญหา',3:'ถอดรหัสไฟล์ไม่ได้',4:'ไม่รองรับรูปแบบ/โค้ดเดกของไฟล์นี้ หรือลิงก์เข้าถึงไม่ได้'}[c]||'เล่นไม่ได้';
+ say('เล่นไม่ได้: '+m);
+});
+player.addEventListener('ended',()=>{if(current+1<entries.length)play(current+1)});
+
+/* ---------- M3U ---------- */
+function loadPlaylistText(text,base,localMap){
+ text=text.replace(/^\uFEFF/,'');
+ if(!/^\s*#EXTM3U/i.test(text)&&/<html|<!doctype/i.test(text.slice(0,300))){say('ลิงก์นี้ไม่ใช่ไฟล์เพลย์ลิสต์ (ได้หน้าเว็บกลับมา)');return false}
+ if(/#EXT-X-(STREAM-INF|TARGETDURATION)/.test(text)){ // เป็นสตรีม HLS ไม่ใช่รายการวิดีโอ
+  if(!base){say('ไฟล์นี้เป็นสตรีม HLS ให้วางลิงก์ในแท็บ "วางลิงก์" แทน');return false}
+  addEntries([{name:base,url:base,hls:true}]);return true;
+ }
+ const items=[];let name='',missing=0;
+ for(const raw of text.split(/\r?\n/)){
+  const s=raw.trim();if(!s)continue;
+  if(s.startsWith('#EXTINF')){const p=s.lastIndexOf(',');name=p>=0?s.slice(p+1).trim():'';continue}
+  if(s.startsWith('#'))continue;
+  const u=s.split('|')[0].trim(); // ตัด |User-Agent=... แบบ IPTV
+  if(/^https?:\/\//i.test(u)){items.push({name:name||u,url:u})}
+  else if(localMap){ // ไฟล์ในเครื่อง: จับคู่ด้วยชื่อไฟล์
+   const key=decodeURIComponent(u.split(/[\\/]/).pop()).toLowerCase();
+   const hit=localMap.get(key);
+   if(hit)items.push({name:name||key,url:hit});else missing++;
+  }else{items.push({name:name||u,url:cleanUrl(u,base)})}
+  name='';
+ }
+ if(!items.length){say(missing?`ไม่พบไฟล์วิดีโอที่ตรงกับเพลย์ลิสต์ (ขาด ${missing} ไฟล์) — เลือกไฟล์วิดีโอพร้อมกับ .m3u`:'ไม่พบรายการวิดีโอในเพลย์ลิสต์');return false}
+ addEntries(items,missing?` (ข้าม ${missing} รายการที่ไม่พบไฟล์)`:'');
+ return true;
+}
+async function loadPlaylistFromUrl(u){
+ try{
+  say('กำลังโหลดเพลย์ลิสต์…');
+  loadPlaylistText(await httpGet(u),u,null);
+ }catch(e){say('โหลดเพลย์ลิสต์ไม่ได้: อาจติด CORS, ลิงก์ผิด หรือเว็บไม่อนุญาตให้เข้าถึงไฟล์')}
+}
+
+/* ---------- เปิดไฟล์ / ลิงก์ ---------- */
+async function openFiles(){
+ const files=[...$('videoFiles').files];if(!files.length)return say('เลือกไฟล์ก่อน');
+ revokeUrls();
+ const isPl=f=>/\.m3u8?$/i.test(f.name);
+ const vids=files.filter(f=>!isPl(f)&&(f.type.startsWith('video/')||/\.(mp4|m4v|mkv|webm|mov|avi|ogv|3gp)$/i.test(f.name)));
+ const map=new Map(),vidEntries=[];
+ vids.forEach(f=>{const u=URL.createObjectURL(f);objectUrls.push(u);map.set(f.name.toLowerCase(),u);vidEntries.push({name:f.name,url:u})});
+ const pls=files.filter(isPl);
+ if(pls.length){
+  for(const f of pls){try{if(loadPlaylistText(await readText(f),null,map)){play(0);return}}catch(e){say('อ่าน M3U ไม่สำเร็จ')}}
+  if(!vidEntries.length)return;
+ }
+ if(!vidEntries.length)return say('ไม่พบไฟล์วิดีโอที่เล่นได้');
+ addEntries(vidEntries);play(0);
+}
+$('openFiles').onclick=openFiles;
+$('videoFiles').onchange=openFiles;
+
+function openUrl(){
+ const u=$('videoUrl').value.trim();if(!u)return say('วางลิงก์ก่อน');
+ if(location.protocol==='https:'&&/^http:\/\//i.test(u))say('คำเตือน: ลิงก์ http อาจถูกเบราว์เซอร์บล็อกในหน้า https');
+ if(/\.m3u(\?|#|$)/i.test(u)){loadPlaylistFromUrl(u);return} // .m3u = รายการเพลย์ลิสต์
+ addEntries([{name:u,url:u,hls:isHlsUrl(u)}]);play(0);
+}
+$('openUrl').onclick=openUrl;
+$('videoUrl').addEventListener('keydown',e=>{if(e.key==='Enter')openUrl()});
+
+$('loadPlaylistUrl').onclick=()=>{const u=$('playlistUrl').value.trim();if(!u)return say('วางลิงก์ M3U ก่อน');loadPlaylistFromUrl(u)};
+$('playlistUrl').addEventListener('keydown',e=>{if(e.key==='Enter')$('loadPlaylistUrl').click()});
+$('loadPlaylistFile').onclick=async()=>{
+ const f=$('playlistFile').files[0];if(!f)return say('เลือกไฟล์ M3U ก่อน');
+ try{loadPlaylistText(await readText(f),null,new Map())}catch(e){say('อ่าน M3U ไม่สำเร็จ')}
+};
+
+/* ---------- ซับจากไฟล์ ---------- */
+$('subtitleFile').onclick=()=>$('subFile').click();
+function parseTime(s){const p=s.trim().replace(',','.').split(':');return p.reduce((a,v)=>a*60+parseFloat(v),0)}
+function parseSubs(t){
+ const out=[];
+ t=t.replace(/^\uFEFF/,'').replace(/\r/g,'');
+ for(const block of t.split(/\n\s*\n/)){
+  const lines=block.split('\n'),idx=lines.findIndex(x=>x.includes('-->'));
+  if(idx<0)continue;
+  const m=lines[idx].split('-->');
+  const start=parseTime(m[0]),end=parseTime(m[1].trim().split(/\s+/)[0]);
+  if(isNaN(start)||isNaN(end))continue;
+  out.push({start,end,text:lines.slice(idx+1).join('\n').replace(/<[^>]*>/g,'').replace(/\{\\[^}]*\}/g,'').trim()});
+ }
+ return out.sort((a,b)=>a.start-b.start);
+}
+$('subFile').onchange=async()=>{
+ const f=$('subFile').files[0];if(!f)return;
+ try{cues=parseSubs(await readText(f))}catch(e){cues=[]}
+ $('subFile').value='';
+ if(!cues.length)return say('อ่านไฟล์ซับไม่ได้ หรือไม่มีช่วงเวลาในไฟล์');
+ if($('subtitleMode').value==='off')$('subtitleMode').value='source';
+ say(`โหลดซับแล้ว ${cues.length} ช่วง`);renderSub();
+};
+function renderSub(){
+ const mode=$('subtitleMode').value;
+ if(mode==='source'){const t=player.currentTime,c=cues.find(x=>t>=x.start&&t<=x.end);subEl.textContent=c?c.text:''}
+ else if(mode==='off'){subEl.textContent=''}
+ // โหมด thai: ข้อความมาจากการแปลเสียงสด
+}
+player.addEventListener('timeupdate',renderSub);
+player.addEventListener('seeked',renderSub);
+$('subtitleMode').onchange=()=>{subEl.textContent='';renderSub()};
+
+/* ---------- เต็มจอพร้อมซับ ---------- */
+$('fsBtn').onclick=()=>{
+ const w=$('wrap'),d=document;
+ if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}
+ const req=w.requestFullscreen||w.webkitRequestFullscreen;
+ if(req)req.call(w);
+ else if(player.webkitEnterFullscreen)player.webkitEnterFullscreen(); // iPhone: เต็มจอได้แต่ซับของหน้านี้จะไม่แสดง
+ else say('เบราว์เซอร์นี้ไม่รองรับโหมดเต็มจอ');
+};
+
+/* ---------- แปลเสียงเป็นซับไทย ---------- */
+const decodeHtml=s=>new DOMParser().parseFromString(s,'text/html').documentElement.textContent;
+async function translateLine(text){
+ const lang=$('speechLang').value;
+ if(lang==='th-TH')return text;
+ const src=lang==='zh-CN'?'zh-CN':lang.split('-')[0];
+ const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(text.slice(0,450))+'&langpair='+encodeURIComponent(src+'|th');
+ const body=await Promise.race([httpGet(url),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))]);
+ const j=JSON.parse(body);
+ const t=j.responseData&&j.responseData.translatedText;
+ if(String(j.responseStatus)!=='200'||!t||/MYMEMORY WARNING/i.test(t))throw new Error('translation limit');
+ return decodeHtml(t);
+}
+/* Android มักสั่งหยุดวิดีโอเองเมื่อไมค์เริ่มทำงาน (audio focus) -> เล่นต่ออัตโนมัติ ยกเว้นผู้ใช้กดหยุดเอง */
+let userPaused=false,guardUntil=0;
+const guard=(ms)=>{guardUntil=Date.now()+(ms||3000)};
+function resumeIfNeeded(){
+ if(translating&&!userPaused&&player.paused&&!player.ended&&player.getAttribute('src'))player.play().catch(()=>{});
+}
+player.addEventListener('pause',()=>{
+ if(translating&&Date.now()<guardUntil&&!player.ended&&!userPaused){setTimeout(resumeIfNeeded,200);return}
+ userPaused=true;
+});
+player.addEventListener('play',()=>{userPaused=false});
+function showTranslated(text){
+ subEl.textContent=text;
+ clearTimeout(subClearTimer);
+ subClearTimer=setTimeout(()=>{if($('subtitleMode').value==='thai')subEl.textContent=''},7000);
+}
+let session=0,seq=0,shown=0;
+function handleFinal(phrase){ // ใช้ร่วมกันทั้งโหมดเว็บและโหมดแอป
+ if(!phrase||phrase===lastTranslation)return;
+ lastTranslation=phrase;
+ const my=++seq,s=session;
+ $('liveText').textContent='ต้นฉบับ: '+phrase;
+ translateLine(phrase).then(th=>{
+  if(s!==session||!translating||my<shown)return; // กันผลแปลที่มาช้ากว่าประโยคใหม่
+  shown=my;showTranslated(th);
+  $('liveText').textContent='ต้นฉบับ: '+phrase+'\nแปลไทย: '+th;
+ }).catch(()=>{
+  if(s!==session||!translating||my<shown)return;
+  shown=my;showTranslated(phrase);
+  $('liveText').textContent='ถอดเสียงได้ แต่แปลไม่สำเร็จ (ออฟไลน์หรือบริการแปลจำกัดคำขอ)\nต้นฉบับ: '+phrase;
+ });
+}
+
+/* --- โหมดแอป (Capacitor + ปลั๊กอิน speech-recognition ของ Android) --- */
+let nativeActive=false,nativeLast='',nativeSeen=0,nativeStartedAt=0,nativeWatch=null;
+const getNativeSR=()=>(NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.SpeechRecognition)||null;
+function finalizeNative(){const t=nativeLast;nativeLast='';if(t)handleFinal(t)}
+function nativeListen(){
+ const SR=getNativeSR();
+ if(!SR||!translating||!nativeActive)return;
+ if(Date.now()-nativeStartedAt<600)return; // กันสั่งเริ่มซ้อน
+ nativeStartedAt=Date.now();nativeSeen=Date.now();guard();
+ Promise.resolve(SR.start({language:$('speechLang').value,maxResults:1,partialResults:true,popup:false}))
+  .catch(e=>say('เริ่มฟังเสียงไม่ได้: '+((e&&e.message)||e)));
+}
+async function startNative(SR){
+ try{
+  const av=await SR.available();
+  if(av&&av.available===false){stopSpeech('เครื่องนี้ไม่มีบริการรู้จำเสียง');say('ต้องมีแอป Google / Speech Services บนเครื่อง');return}
+  let p=await SR.checkPermissions();
+  if(!p||p.speechRecognition!=='granted')p=await SR.requestPermissions();
+  if(!p||p.speechRecognition!=='granted'){stopSpeech('ไม่ได้รับอนุญาตใช้ไมโครโฟน');return}
+  await SR.removeAllListeners();
+  await SR.addListener('partialResults',d=>{
+   const arr=(d&&(d.matches||d.value))||[];
+   const t=String(arr[0]||'').trim();
+   if(!t||!translating)return;
+   nativeLast=t;nativeSeen=Date.now();
+   $('liveText').textContent='กำลังฟัง: '+t;
+  });
+  await SR.addListener('listeningState',d=>{
+   if(!d)return;nativeSeen=Date.now();
+   if(d.status==='started'){guard();setTimeout(resumeIfNeeded,250)}
+   else if(d.status==='stopped'&&translating&&nativeActive){finalizeNative();setTimeout(nativeListen,300)}
+  });
+ }catch(e){stopSpeech('เริ่มระบบฟังเสียงไม่ได้');say('ข้อผิดพลาด: '+((e&&e.message)||e));return}
+ if(!translating)return;
+ clearInterval(nativeWatch);
+ nativeWatch=setInterval(()=>{ // กันกรณีระบบไม่ส่งเหตุการณ์ "หยุด"
+  if(translating&&nativeActive&&Date.now()-nativeSeen>9000){
+   finalizeNative();
+   Promise.resolve(SR.stop()).catch(()=>{}).then(()=>setTimeout(nativeListen,300));
+  }
+ },3000);
+ nativeListen();
+}
+async function stopNative(){
+ nativeActive=false;nativeLast='';clearInterval(nativeWatch);
+ const SR=getNativeSR();
+ if(SR){try{await SR.stop()}catch(e){}try{await SR.removeAllListeners()}catch(e){}}
+}
+
+function stopSpeech(msg){
+ translating=false;session++;
+ const r=recognizer;recognizer=null;
+ if(r){r.onend=null;r.onresult=null;try{r.stop()}catch(e){}}
+ if(nativeActive)stopNative();
+ $('liveText').textContent=msg||'หยุดฟังเสียงแล้ว';
+}
+$('startTranslate').onclick=()=>{
+ const NSR=getNativeSR();
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!NSR&&!SR){say('เบราว์เซอร์นี้ไม่รองรับ Speech Recognition กรุณาใช้ Chrome หรือติดตั้งเป็นแอป APK');return}
+ if(recognizer||nativeActive)stopSpeech();
+ translating=true;lastTranslation='';userPaused=player.paused;guard();
+ session++;seq=0;shown=0;
+ $('subtitleMode').value='thai';subEl.textContent='';
+ $('liveText').textContent='กำลังฟังเสียงจากไมโครโฟน… เปิดเสียงวิดีโอผ่านลำโพง';
+ say('เริ่มฟังเสียงแล้ว');
+ if(NSR){nativeActive=true;startNative(NSR);return}
+ const rec=new SR();recognizer=rec;
+ rec.lang=$('speechLang').value;rec.continuous=true;rec.interimResults=true;
+ rec.onresult=ev=>{
+  let interim='';
+  for(let i=ev.resultIndex;i<ev.results.length;i++){
+   const res=ev.results[i],phrase=res[0].transcript.trim();
+   if(!phrase)continue;
+   if(res.isFinal)handleFinal(phrase);else interim+=phrase+' ';
+  }
+  if(interim)$('liveText').textContent='กำลังฟัง: '+interim.trim();
+ };
+ rec.onerror=e=>{
+  if(e.error==='no-speech'||e.error==='aborted')return;
+  if(e.error==='not-allowed'||e.error==='service-not-allowed'){stopSpeech('ไม่ได้รับอนุญาตใช้ไมโครโฟน');say('กรุณาอนุญาตไมโครโฟนให้หน้านี้ (ต้องเปิดผ่าน https หรือไฟล์ในเครื่อง)');return}
+  if(e.error==='network'){stopSpeech('ระบบรู้จำเสียงต้องใช้อินเทอร์เน็ต');say('ระบบฟังเสียงเชื่อมต่อเครือข่ายไม่ได้');return}
+  say('ระบบฟังเสียงแจ้งข้อผิดพลาด: '+e.error);
+ };
+ rec.onstart=rec.onaudiostart=rec.onsoundstart=()=>{guard();setTimeout(resumeIfNeeded,250)};
+ rec.onend=()=>{ // Chrome ตัดการฟังเป็นช่วงๆ จึงต้องเริ่มใหม่
+  if(translating&&recognizer===rec)setTimeout(()=>{if(translating&&recognizer===rec){guard();try{rec.start()}catch(e){}}},300);
+ };
+ try{rec.start()}catch(e){stopSpeech('เริ่มไมโครโฟนไม่ได้');say('เริ่มไมโครโฟนไม่ได้: '+e.message)}
+};
+$('stopTranslate').onclick=()=>stopSpeech();
+
+/* ---------- ขนาดซับ ---------- */
+$('subSize').oninput=e=>{subEl.style.fontSize=e.target.value+'px';$('sizeLabel').textContent=e.target.value+'px'};
+</script>
+</body></html>
