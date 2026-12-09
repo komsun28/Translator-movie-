@@ -43,4 +43,3 @@ jobs:
         with:
           name: video-translate-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
